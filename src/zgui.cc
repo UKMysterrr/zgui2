@@ -878,7 +878,7 @@ void zgui::Button::draw() {
 }
 
 void zgui::Button::update() {
-    if (!pressed_ || zgui::core::input->mouse_button_pressed())
+    if (!pressed_ || zgui::core::input->mouse_button_down(Input::MouseButton::left))
         return;
     pressed_ = false;
     if (contains_point(zgui::core::input->mouse_position()) && on_click_)
@@ -987,7 +987,7 @@ void zgui::ToggleButton::draw() {
 }
 
 void zgui::ToggleButton::update() {
-    if (!pressed_ || zgui::core::input->mouse_button_pressed())
+    if (!pressed_ || zgui::core::input->mouse_button_down(Input::MouseButton::left))
         return;
     pressed_ = false;
     if (contains_point(zgui::core::input->mouse_position()))
@@ -1726,7 +1726,7 @@ void zgui::ColorPicker::draw() {
 void zgui::ColorPicker::update() {
     if (drag_target_ == DragTarget::none)
         return;
-    if (!zgui::core::input->mouse_button_pressed()) {
+    if (!zgui::core::input->mouse_button_down(Input::MouseButton::left)) {
         drag_target_ = DragTarget::none;
         return;
     }
@@ -1909,7 +1909,7 @@ bool zgui::ColorButton::handle_mouse_press(zgui::Point position) {
 }
 
 void zgui::ColorButton::update() {
-    if (pressed_ && !zgui::core::input->mouse_button_pressed())
+    if (pressed_ && !zgui::core::input->mouse_button_down(Input::MouseButton::left))
         pressed_ = false;
 }
 
@@ -2043,10 +2043,13 @@ void zgui::TableView::add_row(const std::vector<std::string>& cells) {
 }
 
 void zgui::TableView::clear_rows() {
+    const bool had_selection = selected_row_.has_value();
     rows_.clear();
     row_backgrounds_.clear();
     selected_row_.reset();
     scroll_offset_ = 0.f;
+    if (had_selection && on_selection_changed_)
+        on_selection_changed_(no_selection);
 }
 
 void zgui::TableView::set_column_visible(std::size_t index, bool visible) {
@@ -2225,14 +2228,14 @@ void zgui::TableView::draw() {
 void zgui::TableView::update() {
     const zgui::Point mouse = zgui::core::input->mouse_position();
     if (resizing_column_) {
-        if (!zgui::core::input->mouse_button_pressed()) {
+        if (!zgui::core::input->mouse_button_down(Input::MouseButton::left)) {
             resizing_column_.reset();
         } else {
             Column& column = columns_[*resizing_column_];
             column.width = std::max(24.f, resize_start_width_ + mouse.x - resize_start_x_);
         }
     } else if (dragging_scrollbar_) {
-        if (!zgui::core::input->mouse_button_pressed()) {
+        if (!zgui::core::input->mouse_button_down(Input::MouseButton::left)) {
             dragging_scrollbar_ = false;
         } else {
             scroll_to_mouse(mouse.y);
@@ -2799,12 +2802,12 @@ void zgui::ScrollArea::update() {
     UIElement::update();
 
     if (dragging_vertical_scrollbar_) {
-        if (!zgui::core::input->mouse_button_pressed())
+        if (!zgui::core::input->mouse_button_down(Input::MouseButton::left))
             dragging_vertical_scrollbar_ = false;
         else
             scroll_vertical_to(mouse.y);
     } else if (dragging_horizontal_scrollbar_) {
-        if (!zgui::core::input->mouse_button_pressed())
+        if (!zgui::core::input->mouse_button_down(Input::MouseButton::left))
             dragging_horizontal_scrollbar_ = false;
         else
             scroll_horizontal_to(mouse.x);
@@ -3310,7 +3313,7 @@ void zgui::Window::update() {
     if (!visible_)
         return;
     if (resizing_) {
-        if (!zgui::core::input->mouse_button_pressed()) {
+        if (!zgui::core::input->mouse_button_down(Input::MouseButton::left)) {
             resizing_ = false;
         } else {
             const zgui::Point mouse = zgui::core::input->mouse_position();
@@ -3318,7 +3321,7 @@ void zgui::Window::update() {
                                  resize_start_size_.y + mouse.y - resize_start_mouse_.y));
         }
     } else if (dragging_) {
-        if (!zgui::core::input->mouse_button_pressed()) {
+        if (!zgui::core::input->mouse_button_down(Input::MouseButton::left)) {
             dragging_ = false;
         } else {
             const zgui::Point mouse = zgui::core::input->mouse_position();
@@ -3452,6 +3455,11 @@ bool zgui::WindowManager::validate_layout(const zgui::Window& window, std::strin
             *error = message;
         return false;
     };
+    const auto valid_rect = [](const Rect& rect) {
+        return std::isfinite(rect.position.x) && std::isfinite(rect.position.y) &&
+               std::isfinite(rect.size.x) && std::isfinite(rect.size.y) && rect.size.x >= 0.f &&
+               rect.size.y >= 0.f;
+    };
     const auto contains_rect = [](const zgui::Rect& outer, const zgui::Rect& inner) {
         constexpr float epsilon = 0.01f;
         return inner.position.x >= outer.position.x - epsilon &&
@@ -3468,6 +3476,9 @@ bool zgui::WindowManager::validate_layout(const zgui::Window& window, std::strin
 
     std::function<bool(const UIElement&)> visit;
     visit = [&](const UIElement& parent) {
+        const Rect parent_rect{parent.get_absolute_position(), parent.get_size()};
+        if (!valid_rect(parent_rect))
+            return fail("element '" + parent.get_title() + "' has invalid bounds");
         std::vector<const UIElement*> children;
         children.reserve(parent.children_.size());
         for (const UIElement* child : parent.children_)
@@ -3476,13 +3487,6 @@ bool zgui::WindowManager::validate_layout(const zgui::Window& window, std::strin
         if (tabs != nullptr && !tabs->tabs_.empty()) {
             children.clear();
             for (const TabBar::Tab& tab : tabs->tabs_) {
-                const Rect viewport = tabs->child_clip_rect();
-                if (viewport.size.x <= 0.f || viewport.size.y <= 0.f ||
-                    tab.page->children_.empty()) {
-                    assert(viewport.size.x > 0.f && viewport.size.y > 0.f &&
-                           !tab.page->children_.empty());
-                    return fail("tab '" + tab.title + "' has an empty content page");
-                }
                 if (!visit(*tab.page))
                     return false;
             }
@@ -3504,9 +3508,8 @@ bool zgui::WindowManager::validate_layout(const zgui::Window& window, std::strin
         for (std::size_t index = 0; index < children.size(); ++index) {
             const UIElement& child = *children[index];
             const zgui::Rect child_rect{child.get_absolute_position(), child.get_size()};
-            if (!std::isfinite(child_rect.size.x) || !std::isfinite(child_rect.size.y) ||
-                child_rect.size.x < 0.f || child_rect.size.y < 0.f) {
-                return fail("child '" + child.get_title() + "' has an invalid size in parent '" +
+            if (!valid_rect(child_rect)) {
+                return fail("child '" + child.get_title() + "' has invalid bounds in parent '" +
                             parent.get_title() + "'");
             }
             if (!scroll_container && !contains_rect(parent_clip, child_rect)) {
@@ -3577,7 +3580,7 @@ void zgui::WindowManager::update() {
     if (zgui::core::input->escape_pressed() && !overlays_.empty()) {
         dismiss_overlay(overlays_.back().get());
         zgui::core::focused_text_input = nullptr;
-    } else if (mouse_pressed && !mouse_was_pressed_) {
+    } else if (mouse_pressed) {
         if (!overlays_.empty()) {
             zgui::core::focused_text_input = nullptr;
             const auto top_overlay = overlays_.back();
@@ -3607,5 +3610,4 @@ void zgui::WindowManager::update() {
             window->update();
     for (const auto& overlay : overlays)
         overlay->update();
-    mouse_was_pressed_ = mouse_pressed;
 }

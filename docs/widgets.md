@@ -325,9 +325,10 @@ void add_rows(zgui::UIElement& parent) {
 `TableView` accepts `Column` definitions, string rows or `Row` cells, optional
 cell/row colors, and selection callbacks. Clicking a selected row deselects it;
 the callback receives `TableView::no_selection`. `clear_selection()` also
-notifies when the selection changes. Invalid `set_cell()` and selection
-indices return false; clearing rows clears selection. Only visible rows are
-drawn, column widths can be weighted or resized, and hidden columns are omitted.
+notifies when the selection changes. Clearing rows notifies with `no_selection`
+if it clears an existing selection. Invalid `set_cell()` and selection indices
+return false. Only visible rows are drawn, column widths can be weighted or
+resized, and hidden columns are omitted.
 `ListView` is a compatibility alias.
 
 ```cpp

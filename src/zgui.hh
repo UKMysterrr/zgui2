@@ -313,6 +313,7 @@ namespace zgui {
         /// Mouse buttons that may be queried as held state.
         enum class MouseButton { left, middle, right };
         /// Reports whether a mouse button remains held.
+        /// Override this when mouse_button_pressed() reports a transient event.
         virtual bool mouse_button_down(MouseButton button) const {
             return button == MouseButton::left && mouse_button_pressed();
         }
@@ -872,7 +873,7 @@ namespace zgui {
         void update() override {
             if (!dragging_)
                 return;
-            if (!core::input->mouse_button_pressed()) {
+            if (!core::input->mouse_button_down(Input::MouseButton::left)) {
                 dragging_ = false;
                 return;
             }
@@ -1535,7 +1536,6 @@ namespace zgui {
         std::vector<std::shared_ptr<UIElement>> overlays_;
         std::weak_ptr<UIElement> tooltip_overlay_;
         const UIElement* tooltip_owner_ = nullptr;
-        bool mouse_was_pressed_ = false;
 
     public:
         /// Creates an empty manager.

@@ -61,6 +61,7 @@ children.
 
 `WindowManager::validate_layout()` checks registered windows and reports the
 first problem through an optional error string. It verifies finite, non-negative
-sizes, child bounds, and overlaps. The overload accepting a `Window` validates
-one window without registering it. Run it in debug builds and headless tests
-after constructing or resizing a layout.
+element bounds, child containment outside scroll containers, and sibling
+overlaps. Empty tab pages and zero-sized clips are valid. The overload accepting
+a `Window` validates one window without registering it. Run it in debug builds
+and headless tests after constructing or resizing a layout.

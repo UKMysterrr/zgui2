@@ -83,6 +83,13 @@ namespace zgui::sdl2_opengl {
         Uint32 last_click_time_ = 0;
         int mouse_wheel_delta_ = 0;
         std::unordered_set<int> keys_down_;
+        std::unordered_set<int> text_keys_;
+        bool text_selection_modifier_ = false;
+        bool text_tab_reverse_ = false;
+        bool select_all_ = false;
+        bool copy_ = false;
+        bool cut_ = false;
+        bool paste_ = false;
         std::deque<char> text_input_;
         std::deque<int> pressed_keys_;
 
@@ -110,6 +117,15 @@ namespace zgui::sdl2_opengl {
         bool text_cursor_home_pressed() const override;
         bool text_cursor_end_pressed() const override;
         bool text_delete_pressed() const override;
+        bool text_select_all_pressed() const override;
+        bool text_copy_pressed() const override;
+        bool text_cut_pressed() const override;
+        bool text_paste_pressed() const override;
+        bool text_selection_modifier() const override;
+        bool text_tab_pressed() const override;
+        bool text_tab_reverse() const override;
+        bool set_clipboard_text(const std::string& text) override;
+        std::optional<std::string> clipboard_text() const override;
     };
 
     /// Setup callback invoked once after the SDL window and backend are ready.
@@ -117,7 +133,7 @@ namespace zgui::sdl2_opengl {
     /// Per-frame application callback invoked after SDL events are processed.
     using ApplicationFrame =
         std::function<void(WindowManager&, OpenGLGraphics&, SDL2Input&, std::size_t)>;
-    /// Runs an SDL2/OpenGL window and dispatches frames until quit or Escape.
+    /// Runs until quit or an Escape not consumed by an overlay or key capture.
     int run_sdl2_opengl_application(const std::string& title, int width, int height,
                                     const ApplicationSetup& setup);
     /// Runs the application with an optional frame limit and per-frame callback.

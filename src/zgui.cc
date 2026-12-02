@@ -1399,6 +1399,7 @@ zgui::TextInput::TextInput(std::string* value, std::function<void()> on_change)
     : value_(value != nullptr ? value : &fallback_value_), on_change_(std::move(on_change)) {
     assert(value != nullptr && "text input value must not be null");
     cursor_ = value_->size();
+    selection_anchor_ = cursor_;
 }
 
 zgui::TextInput::TextInput(std::string& value, std::function<void()> on_change)
@@ -1428,6 +1429,7 @@ void zgui::TextInput::set_value(std::string* value) {
     owned_value_.reset();
     value_ = value;
     cursor_ = value_->size();
+    selection_anchor_ = cursor_;
 }
 
 void zgui::TextInput::set_password_mode(bool enabled) {
@@ -1447,14 +1449,24 @@ void zgui::TextInput::draw() {
     const std::string before_cursor = display.substr(0, std::min(cursor_, display.size()));
     const float cursor_width = graphics.measure_text_width(before_cursor);
     const float text_width = graphics.measure_text_width(display);
-    const float scroll = std::clamp(cursor_width - available_width + 1.f, 0.f,
-                                    std::max(0.f, text_width - available_width));
+    const float scroll = std::clamp(cursor_width + 3.f - available_width, 0.f,
+                                    std::max(0.f, text_width + 3.f - available_width));
     ClipScope clip(graphics, clip_coordinate(position.x + 3.f), clip_coordinate(position.y + 1.f),
                    clip_extent(size.x - 6.f), clip_extent(size.y - 2.f));
+    if (zgui::core::focused_text_input == this && cursor_ != selection_anchor_) {
+        const auto start = std::min(cursor_, selection_anchor_);
+        const auto end = std::min(std::max(cursor_, selection_anchor_), display.size());
+        const float left = graphics.measure_text_width(display.substr(0, std::min(start, end)));
+        const float right = graphics.measure_text_width(display.substr(0, end));
+        graphics.fill_rect(zgui::Point(text_x + left - scroll, position.y + 2.f),
+                           zgui::Point(right - left, std::max(0.f, size.y - 4.f)),
+                           zgui::core::active_theme.accent);
+    }
     graphics.draw_text(display, zgui::Point(text_x - scroll, text_y),
                        zgui::core::active_theme.text_primary);
     if (zgui::core::focused_text_input == this) {
-        const zgui::Point cursor(text_x + cursor_width - scroll, position.y + 3.f);
+        const float caret_padding = cursor_ >= display.size() && !display.empty() ? 2.f : 0.f;
+        const zgui::Point cursor(text_x + cursor_width + caret_padding - scroll, position.y + 3.f);
         graphics.fill_rect(zgui::Point(cursor.x - 1.f, cursor.y - 1.f),
                            zgui::Point(3.f, std::max(0.f, size.y - 4.f)), zgui::Color(0, 0, 0));
         graphics.fill_rect(cursor, zgui::Point(1.f, std::max(0.f, size.y - 6.f)),
@@ -1467,32 +1479,95 @@ void zgui::TextInput::update() {
         return;
 
     cursor_ = std::min(cursor_, value_->size());
+    selection_anchor_ = std::min(selection_anchor_, value_->size());
+    auto& input = *zgui::core::input;
     bool changed = false;
-    if (zgui::core::input->text_cursor_left_pressed() && cursor_ > 0)
-        --cursor_;
-    if (zgui::core::input->text_cursor_right_pressed() && cursor_ < value_->size())
-        ++cursor_;
-    if (zgui::core::input->text_cursor_home_pressed())
-        cursor_ = 0;
-    if (zgui::core::input->text_cursor_end_pressed())
+    const bool selecting = input.text_selection_modifier();
+    const auto erase_selection = [&]() {
+        if (cursor_ == selection_anchor_)
+            return false;
+        const auto start = std::min(cursor_, selection_anchor_);
+        value_->erase(start, std::max(cursor_, selection_anchor_) - start);
+        cursor_ = selection_anchor_ = start;
+        return true;
+    };
+    if (input.text_select_all_pressed()) {
+        selection_anchor_ = 0;
         cursor_ = value_->size();
-    if (zgui::core::input->text_delete_pressed() && cursor_ < value_->size()) {
-        value_->erase(cursor_, 1);
-        changed = true;
+    }
+    if ((input.text_copy_pressed() || input.text_cut_pressed()) && !password_mode_ &&
+        cursor_ != selection_anchor_) {
+        const auto start = std::min(cursor_, selection_anchor_);
+        if (input.set_clipboard_text(
+                value_->substr(start, std::max(cursor_, selection_anchor_) - start)) &&
+            input.text_cut_pressed())
+            changed = erase_selection() || changed;
+    }
+    if (input.text_cursor_left_pressed()) {
+        if (!selecting && cursor_ != selection_anchor_)
+            cursor_ = std::min(cursor_, selection_anchor_);
+        else if (cursor_ > 0)
+            --cursor_;
+        if (!selecting) selection_anchor_ = cursor_;
+    }
+    if (input.text_cursor_right_pressed()) {
+        if (!selecting && cursor_ != selection_anchor_)
+            cursor_ = std::max(cursor_, selection_anchor_);
+        else if (cursor_ < value_->size())
+            ++cursor_;
+        if (!selecting) selection_anchor_ = cursor_;
+    }
+    if (input.text_cursor_home_pressed()) {
+        cursor_ = 0;
+        if (!selecting) selection_anchor_ = cursor_;
+    }
+    if (input.text_cursor_end_pressed()) {
+        cursor_ = value_->size();
+        if (!selecting) selection_anchor_ = cursor_;
+    }
+    if (input.text_delete_pressed()) {
+        if (erase_selection())
+            changed = true;
+        else if (cursor_ < value_->size()) {
+            value_->erase(cursor_, 1);
+            changed = true;
+        }
+    }
+    if (input.text_paste_pressed()) {
+        const auto clipboard = input.clipboard_text();
+        if (clipboard) {
+            std::string printable;
+            for (const char character : *clipboard)
+                if (static_cast<unsigned char>(character) >= 0x20 &&
+                    static_cast<unsigned char>(character) <= 0x7e)
+                    printable.push_back(character);
+            if (!printable.empty()) {
+                changed = erase_selection() || changed;
+                value_->insert(cursor_, printable);
+                cursor_ += printable.size();
+                selection_anchor_ = cursor_;
+                changed = true;
+            }
+        }
     }
     char character = 0;
     while (zgui::core::input->pop_text_input(character)) {
         if (character == '\b') {
-            if (cursor_ > 0) {
+            if (erase_selection()) {
+                changed = true;
+            } else if (cursor_ > 0) {
                 value_->erase(cursor_ - 1, 1);
                 --cursor_;
+                selection_anchor_ = cursor_;
                 changed = true;
             }
         } else if (static_cast<unsigned char>(character) >= 0x20 &&
                    static_cast<unsigned char>(character) <= 0x7e) {
+            changed = erase_selection() || changed;
             value_->insert(value_->begin() + static_cast<std::string::difference_type>(cursor_),
                            character);
             ++cursor_;
+            selection_anchor_ = cursor_;
             changed = true;
         }
     }
@@ -1511,8 +1586,8 @@ bool zgui::TextInput::handle_mouse_press(zgui::Point position) {
     const float current_width =
         graphics.measure_text_width(display.substr(0, std::min(cursor_, display.size())));
     const float scroll =
-        std::clamp(current_width - available_width + 1.f, 0.f,
-                   std::max(0.f, graphics.measure_text_width(display) - available_width));
+        std::clamp(current_width + 3.f - available_width, 0.f,
+                   std::max(0.f, graphics.measure_text_width(display) + 3.f - available_width));
     const float target_x = position.x - (absolute.x + 3.f) + scroll;
     float nearest_distance = std::numeric_limits<float>::max();
     cursor_ = 0;
@@ -1524,6 +1599,7 @@ bool zgui::TextInput::handle_mouse_press(zgui::Point position) {
             cursor_ = index;
         }
     }
+    selection_anchor_ = cursor_;
     return true;
 }
 
@@ -1553,6 +1629,10 @@ int zgui::KeyBind::get_key() const {
 
 void zgui::KeyBind::cancel_capture() {
     listening_ = false;
+}
+
+bool zgui::KeyBind::is_listening() const {
+    return listening_;
 }
 
 void zgui::KeyBind::set_on_change(std::function<void()> on_change) {
@@ -1804,7 +1884,15 @@ bool zgui::ColorSwatch::handle_mouse_press(zgui::Point position) {
     auto picker = owned_value_ ? std::make_shared<zgui::ColorPicker>(
                                      zgui::Bound<zgui::Color>(owned_value_), on_change_)
                                : std::make_shared<zgui::ColorPicker>(value_, on_change_);
-    picker->set_position(zgui::Point(absolute.x, absolute.y + size_.y + 2.f));
+    zgui::Point popup_position(absolute.x, absolute.y + size_.y + 2.f);
+    const zgui::Point screen = zgui::core::graphics->viewport_size();
+    if (screen.x > 0.f && screen.y > 0.f) {
+        popup_position.x =
+            std::clamp(popup_position.x, 0.f, std::max(0.f, screen.x - picker->get_size().x));
+        popup_position.y =
+            std::clamp(popup_position.y, 0.f, std::max(0.f, screen.y - picker->get_size().y));
+    }
+    picker->set_position(popup_position);
     picker_ = picker;
     zgui::core::window_manager->show_overlay(picker);
     return true;
@@ -3441,6 +3529,10 @@ bool zgui::WindowManager::has_overlays() const {
     return !overlays_.empty();
 }
 
+bool zgui::WindowManager::escape_consumed() const {
+    return escape_consumed_;
+}
+
 bool zgui::WindowManager::validate_layout(std::string* error) const {
     for (const auto& window : windows_) {
         if (!validate_layout(*window, error))
@@ -3575,11 +3667,75 @@ void zgui::WindowManager::update() {
     zgui::core::window_manager = this;
     std::stable_partition(windows_.begin(), windows_.end(),
                           [](const auto& window) { return !window->is_always_on_top(); });
+    escape_consumed_ = false;
+    std::vector<std::vector<TextInput*>> focusable;
+    std::vector<KeyBind*> captures;
+    const auto visit = [&](const auto& self, UIElement& element) -> void {
+        if (auto* text = dynamic_cast<TextInput*>(&element)) {
+            const Point position = text->get_absolute_position();
+            const Point size = text->get_size();
+            float left = position.x, top = position.y;
+            float right = position.x + size.x, bottom = position.y + size.y;
+            for (auto* parent = text->parent_; parent; parent = parent->parent_) {
+                const Rect clip = parent->child_clip_rect();
+                left = std::max(left, clip.position.x);
+                top = std::max(top, clip.position.y);
+                right = std::min(right, clip.position.x + clip.size.x);
+                bottom = std::min(bottom, clip.position.y + clip.size.y);
+            }
+            if (left < right && top < bottom)
+                focusable.back().push_back(text);
+        }
+        if (auto* key = dynamic_cast<KeyBind*>(&element); key && key->is_listening())
+            captures.push_back(key);
+        if (auto* tabs = dynamic_cast<TabBar*>(&element); tabs && !tabs->tabs_.empty()) {
+            self(self, *tabs->tabs_[tabs->active_tab_].page);
+        } else if (auto* group = dynamic_cast<GroupBox*>(&element); group && group->sub_tabs_) {
+            self(self, *group->sub_tabs_);
+        } else {
+            for (auto* child : element.children_)
+                if (child && child->parent_ == &element)
+                    self(self, *child);
+        }
+    };
+    if (zgui::core::input->escape_pressed() || zgui::core::input->text_tab_pressed())
+        for (const auto& window : windows_) {
+            focusable.emplace_back();
+            if (window->is_visible())
+                visit(visit, *window);
+        }
     const bool mouse_pressed = zgui::core::input->mouse_button_pressed();
     const zgui::Point mouse = zgui::core::input->mouse_position();
     if (zgui::core::input->escape_pressed() && !overlays_.empty()) {
+        escape_consumed_ = true;
         dismiss_overlay(overlays_.back().get());
         zgui::core::focused_text_input = nullptr;
+    } else if (zgui::core::input->escape_pressed() && !captures.empty()) {
+        escape_consumed_ = true;
+        for (auto* capture : captures)
+            capture->cancel_capture();
+    } else if (zgui::core::input->text_tab_pressed() && overlays_.empty() && captures.empty() &&
+               !focusable.empty()) {
+        std::size_t window_index = focusable.size() - 1;
+        while (window_index > 0 && focusable[window_index].empty())
+            --window_index;
+        for (std::size_t i = 0; i < focusable.size(); ++i)
+            if (std::find(focusable[i].begin(), focusable[i].end(),
+                          zgui::core::focused_text_input) != focusable[i].end())
+                window_index = i;
+        auto& inputs = focusable[window_index];
+        if (!inputs.empty()) {
+            const auto current = std::find(inputs.begin(), inputs.end(),
+                                           zgui::core::focused_text_input);
+            std::size_t index = current == inputs.end()
+                                    ? (zgui::core::input->text_tab_reverse() ? inputs.size() - 1 : 0)
+                                    : static_cast<std::size_t>(current - inputs.begin());
+            if (current != inputs.end())
+                index = zgui::core::input->text_tab_reverse()
+                            ? (index + inputs.size() - 1) % inputs.size()
+                            : (index + 1) % inputs.size();
+            zgui::core::focused_text_input = inputs[index];
+        }
     } else if (mouse_pressed) {
         if (!overlays_.empty()) {
             zgui::core::focused_text_input = nullptr;
@@ -3610,4 +3766,6 @@ void zgui::WindowManager::update() {
             window->update();
     for (const auto& overlay : overlays)
         overlay->update();
+    char unused = 0;
+    while (zgui::core::input->pop_text_input(unused)) {}
 }

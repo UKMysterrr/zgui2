@@ -42,6 +42,12 @@ configure/build presets are also available. Set `ZGUI_WARNINGS_AS_ERRORS=ON`
 to enforce the project's warning flags.
 CI builds and smoke-tests the example on Linux and uploads the executable as
 `zgui_example-linux-x86_64`; it still requires SDL2 and OpenGL runtime libraries.
+For example, on Ubuntu install `libsdl2-2.0-0` and `libopengl0` (plus a working
+OpenGL driver). Close the example window to quit, or press Escape when no popup
+or shortcut capture is active.
+
+Run the interaction regression tests with `ctest --test-dir build --output-on-failure`.
+They are built when testing and the SDL2/OpenGL backend are enabled.
 
 ## Using zgui with FetchContent
 

@@ -620,6 +620,10 @@ void zgui::sdl2_opengl::SDL2Input::begin_frame() {
     mouse_double_clicked_ = false;
     escape_pressed_ = false;
     left_button_just_pressed_ = false;
+    text_keys_.clear();
+    text_selection_modifier_ = false;
+    text_tab_reverse_ = false;
+    select_all_ = copy_ = cut_ = paste_ = false;
 }
 
 void zgui::sdl2_opengl::SDL2Input::process_event(const SDL_Event& event) {
@@ -664,6 +668,21 @@ void zgui::sdl2_opengl::SDL2Input::process_event(const SDL_Event& event) {
     }
     case SDL_KEYDOWN: {
         const int key = static_cast<int>(event.key.keysym.sym);
+        const auto modifiers = event.key.keysym.mod;
+        if (key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_HOME || key == SDLK_END ||
+            key == SDLK_DELETE || (key == SDLK_TAB && event.key.repeat == 0)) {
+            text_keys_.insert(key);
+            if ((modifiers & KMOD_SHIFT) != 0)
+                text_selection_modifier_ = true;
+            if (key == SDLK_TAB)
+                text_tab_reverse_ = (modifiers & KMOD_SHIFT) != 0;
+        }
+        if ((modifiers & KMOD_CTRL) != 0) {
+            if (key == SDLK_a) select_all_ = true;
+            if (key == SDLK_c) copy_ = true;
+            if (key == SDLK_x) cut_ = true;
+            if (key == SDLK_v) paste_ = true;
+        }
         if (event.key.repeat == 0) {
             keys_down_.insert(key);
             pressed_keys_.push_back(key);
@@ -691,9 +710,13 @@ void zgui::sdl2_opengl::SDL2Input::process_event(const SDL_Event& event) {
             middle_button_pressed_ = false;
             right_button_pressed_ = false;
             keys_down_.clear();
+            text_keys_.clear();
             text_input_.clear();
             pressed_keys_.clear();
             left_button_just_pressed_ = false;
+            escape_pressed_ = false;
+            text_selection_modifier_ = text_tab_reverse_ = false;
+            select_all_ = copy_ = cut_ = paste_ = false;
             zgui::core::focused_text_input = nullptr;
         }
         break;
@@ -707,23 +730,53 @@ bool zgui::sdl2_opengl::SDL2Input::key_pressed(int key) const {
 }
 
 bool zgui::sdl2_opengl::SDL2Input::text_cursor_left_pressed() const {
-    return key_pressed(SDLK_LEFT);
+    return text_keys_.count(SDLK_LEFT) != 0;
 }
 
 bool zgui::sdl2_opengl::SDL2Input::text_cursor_right_pressed() const {
-    return key_pressed(SDLK_RIGHT);
+    return text_keys_.count(SDLK_RIGHT) != 0;
 }
 
 bool zgui::sdl2_opengl::SDL2Input::text_cursor_home_pressed() const {
-    return key_pressed(SDLK_HOME);
+    return text_keys_.count(SDLK_HOME) != 0;
 }
 
 bool zgui::sdl2_opengl::SDL2Input::text_cursor_end_pressed() const {
-    return key_pressed(SDLK_END);
+    return text_keys_.count(SDLK_END) != 0;
 }
 
 bool zgui::sdl2_opengl::SDL2Input::text_delete_pressed() const {
-    return key_pressed(SDLK_DELETE);
+    return text_keys_.count(SDLK_DELETE) != 0;
+}
+
+bool zgui::sdl2_opengl::SDL2Input::text_select_all_pressed() const { return select_all_; }
+bool zgui::sdl2_opengl::SDL2Input::text_copy_pressed() const { return copy_; }
+bool zgui::sdl2_opengl::SDL2Input::text_cut_pressed() const { return cut_; }
+bool zgui::sdl2_opengl::SDL2Input::text_paste_pressed() const { return paste_; }
+bool zgui::sdl2_opengl::SDL2Input::text_selection_modifier() const {
+    return text_selection_modifier_;
+}
+bool zgui::sdl2_opengl::SDL2Input::text_tab_pressed() const {
+    return text_keys_.count(SDLK_TAB) != 0;
+}
+bool zgui::sdl2_opengl::SDL2Input::text_tab_reverse() const { return text_tab_reverse_; }
+
+bool zgui::sdl2_opengl::SDL2Input::set_clipboard_text(const std::string& text) {
+    if (SDL_SetClipboardText(text.c_str()) == 0)
+        return true;
+    std::cerr << "SDL_SetClipboardText failed: " << SDL_GetError() << '\n';
+    return false;
+}
+
+std::optional<std::string> zgui::sdl2_opengl::SDL2Input::clipboard_text() const {
+    char* text = SDL_GetClipboardText();
+    if (text == nullptr) {
+        std::cerr << "SDL_GetClipboardText failed: " << SDL_GetError() << '\n';
+        return std::nullopt;
+    }
+    std::string result(text);
+    SDL_free(text);
+    return result;
 }
 
 bool zgui::sdl2_opengl::SDL2Input::mouse_over(zgui::Point position, zgui::Point size) const {
@@ -875,8 +928,7 @@ int zgui::sdl2_opengl::run_sdl2_opengl_application(const std::string& title, int
                     SDL_Event event;
                     while (SDL_PollEvent(&event) != 0) {
                         input->process_event(event);
-                        if (event.type == SDL_QUIT ||
-                            (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE))
+                        if (event.type == SDL_QUIT)
                             running = false;
                     }
 
@@ -895,6 +947,8 @@ int zgui::sdl2_opengl::run_sdl2_opengl_application(const std::string& title, int
                     if (on_frame)
                         on_frame(manager, *graphics, *input, frame_index);
                     manager.update();
+                    if (input->escape_pressed() && !manager.escape_consumed())
+                        running = false;
                     manager.draw();
                     graphics->end_frame();
                     SDL_GL_SwapWindow(runtime.window);

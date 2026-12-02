@@ -310,6 +310,17 @@ namespace zgui {
         virtual bool text_delete_pressed() const {
             return false;
         }
+        /// Reports text-editing commands and modifiers for this frame.
+        virtual bool text_select_all_pressed() const { return false; }
+        virtual bool text_copy_pressed() const { return false; }
+        virtual bool text_cut_pressed() const { return false; }
+        virtual bool text_paste_pressed() const { return false; }
+        virtual bool text_selection_modifier() const { return false; }
+        virtual bool text_tab_pressed() const { return false; }
+        virtual bool text_tab_reverse() const { return false; }
+        /// Clipboard operations return failure when unavailable.
+        virtual bool set_clipboard_text(const std::string&) { return false; }
+        virtual std::optional<std::string> clipboard_text() const { return std::nullopt; }
         /// Mouse buttons that may be queried as held state.
         enum class MouseButton { left, middle, right };
         /// Reports whether a mouse button remains held.
@@ -972,6 +983,7 @@ namespace zgui {
         std::shared_ptr<std::string> owned_value_;
         std::function<void()> on_change_;
         std::size_t cursor_ = 0;
+        std::size_t selection_anchor_ = 0;
         bool password_mode_ = false;
 
     public:
@@ -1022,6 +1034,8 @@ namespace zgui {
         int get_key() const;
         /// Cancels an in-progress key capture without changing the binding.
         void cancel_capture();
+        /// Reports whether the control is waiting for a key.
+        bool is_listening() const;
         /// Replaces the callback invoked after a key is captured.
         void set_on_change(std::function<void()> on_change);
         /// Draws the title and backend key name.
@@ -1536,6 +1550,7 @@ namespace zgui {
         std::vector<std::shared_ptr<UIElement>> overlays_;
         std::weak_ptr<UIElement> tooltip_overlay_;
         const UIElement* tooltip_owner_ = nullptr;
+        bool escape_consumed_ = false;
 
     public:
         /// Creates an empty manager.
@@ -1567,6 +1582,8 @@ namespace zgui {
         bool has_tooltip(const UIElement* owner) const;
         /// Returns whether any overlays are active.
         bool has_overlays() const;
+        /// Reports whether the last update used Escape to dismiss or cancel an interaction.
+        bool escape_consumed() const;
         /// Validates all registered windows and optionally writes the first diagnostic.
         bool validate_layout(std::string* error = nullptr) const;
         /// Validates one window and optionally writes the first diagnostic.

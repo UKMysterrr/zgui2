@@ -20,7 +20,9 @@ jobs:
       - name: Smoke test
         env:
           MESA_SHADER_CACHE_DISABLE: "true"
-        run: xvfb-run -a ./build/example/zgui_example --frames 60
+        run: |
+          ctest --test-dir build --output-on-failure
+          xvfb-run -a ./build/example/zgui_example --frames 60
       - name: Upload Linux executable
         uses: actions/upload-artifact@v4
         with:

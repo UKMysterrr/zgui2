@@ -107,9 +107,8 @@ namespace {
 
         void draw() override {
             if (selected_ && selected_())
-                set_color(core::active_theme.accent);
-            else
-                clear_color_override();
+                core::graphics->fill_rect(get_absolute_position(), get_size(),
+                                          core::active_theme.accent);
             Label::draw();
         }
 

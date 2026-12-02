@@ -191,7 +191,10 @@ void add_multi_combo(zgui::UIElement& parent) {
 
 Construct with a string pointer, reference, or `Bound<std::string>` and an
 optional `void()` callback. Clicking focuses it; only printable ASCII is
-accepted. Backspace, delete, cursor keys, Home, and End are handled by `Input`.
+accepted. Backspace, Delete, cursor keys, Home, End, Shift selection,
+Ctrl+A/C/X/V, and Tab/Shift+Tab between visible text inputs are supported by
+the SDL backend. Clipboard paste keeps printable ASCII only. Password inputs
+cannot be copied or cut.
 Destroying the focused input clears the global focus pointer.
 `set_password_mode(true)` masks the display with asterisks; the bound string
 still contains the original text and is not securely erased.

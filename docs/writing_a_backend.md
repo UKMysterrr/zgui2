@@ -14,7 +14,10 @@ have core implementations and may be overridden for batching.
 `Input` requires `key_pressed`, `mouse_over`, `mouse_position`,
 `mouse_button_pressed`, `mouse_wheel_delta`, `pop_text_input`,
 `poll_pressed_key`, and `key_name`. Extra cursor, delete, held-button, mouse
-delta, double-click, and Escape methods have default implementations. Override
+delta, double-click, Escape, text selection, clipboard, and Tab methods have
+default implementations. Cursor/edit methods report key-down transitions
+(including platform key repeats), not held state, so fast taps are not lost.
+Clipboard methods report failure if unavailable. Override
 `mouse_button_down()` when `mouse_button_pressed()` is a transient event so
 drag interactions can observe held state.
 
@@ -37,6 +40,9 @@ drag interactions can observe held state.
   `mouse_button_down(MouseButton)` for held state. `begin_frame()` should clear
   transient wheel/delta/double-click/press-transition values, but not held
   keys or buttons; process all host events before `WindowManager::update()`.
+- After updating, `WindowManager::escape_consumed()` indicates whether Escape
+  dismissed an overlay or cancelled a key capture. Hosts that use Escape to
+  quit should consult it after the update.
 
 ## Minimal backend skeleton
 

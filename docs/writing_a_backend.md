@@ -14,7 +14,9 @@ have core implementations and may be overridden for batching.
 `Input` requires `key_pressed`, `mouse_over`, `mouse_position`,
 `mouse_button_pressed`, `mouse_wheel_delta`, `pop_text_input`,
 `poll_pressed_key`, and `key_name`. Extra cursor, delete, held-button, mouse
-delta, double-click, and Escape methods have default implementations.
+delta, double-click, and Escape methods have default implementations. Override
+`mouse_button_down()` when `mouse_button_pressed()` is a transient event so
+drag interactions can observe held state.
 
 ## Coordinates and rendering
 
@@ -30,7 +32,8 @@ delta, double-click, and Escape methods have default implementations.
 - `flush()` must make pending geometry visible before later immediate-mode
   text or clip changes that depend on draw order. `reset()` clears frame-local
   buffers and backend state.
-- `mouse_button_pressed()` is a one-shot press transition. Use
+- `mouse_button_pressed()` is a one-shot left-button press transition, kept
+  even when press and release arrive in the same event batch. Use
   `mouse_button_down(MouseButton)` for held state. `begin_frame()` should clear
   transient wheel/delta/double-click/press-transition values, but not held
   keys or buttons; process all host events before `WindowManager::update()`.
@@ -59,6 +62,7 @@ public:
     bool mouse_over(zgui::Point, zgui::Point) const override { return false; }
     zgui::Point mouse_position() const override { return {}; }
     bool mouse_button_pressed() const override { return false; }
+    bool mouse_button_down(MouseButton) const override { return false; }
     int mouse_wheel_delta() const override { return 0; }
     bool pop_text_input(char&) override { return false; }
     std::optional<int> poll_pressed_key() override { return std::nullopt; }

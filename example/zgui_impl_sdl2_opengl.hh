@@ -73,6 +73,7 @@ namespace zgui::sdl2_opengl {
         Point mouse_position_{0.f, 0.f};
         Point mouse_delta_{0.f, 0.f};
         bool left_button_pressed_ = false;
+        bool left_button_just_pressed_ = false;
         bool middle_button_pressed_ = false;
         bool right_button_pressed_ = false;
         bool mouse_double_clicked_ = false;

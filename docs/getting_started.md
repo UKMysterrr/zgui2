@@ -87,4 +87,5 @@ Use anchors to keep a child's selected edges at fixed margins, or constraints
 to calculate each edge from a parent-size fraction plus an offset. Constraints
 are suitable for split columns and fill-to-parent regions. Call
 `WindowManager::validate_layout()` during development to check child bounds,
-finite non-negative dimensions, and sibling overlap.
+finite positions and non-negative dimensions, and sibling overlap. Empty tab
+pages and zero-sized widget clips are valid.

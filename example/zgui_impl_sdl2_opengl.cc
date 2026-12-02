@@ -619,6 +619,7 @@ void zgui::sdl2_opengl::SDL2Input::begin_frame() {
     mouse_delta_ = Point(0.f, 0.f);
     mouse_double_clicked_ = false;
     escape_pressed_ = false;
+    left_button_just_pressed_ = false;
 }
 
 void zgui::sdl2_opengl::SDL2Input::process_event(const SDL_Event& event) {
@@ -636,6 +637,7 @@ void zgui::sdl2_opengl::SDL2Input::process_event(const SDL_Event& event) {
         if (event.type == SDL_MOUSEBUTTONDOWN) {
             pressed_keys_.push_back(-static_cast<int>(event.button.button));
             if (event.button.button == SDL_BUTTON_LEFT) {
+                left_button_just_pressed_ = true;
                 const Uint32 now = SDL_GetTicks();
                 const float dx = mouse_position_.x - last_click_position_.x;
                 const float dy = mouse_position_.y - last_click_position_.y;
@@ -691,6 +693,7 @@ void zgui::sdl2_opengl::SDL2Input::process_event(const SDL_Event& event) {
             keys_down_.clear();
             text_input_.clear();
             pressed_keys_.clear();
+            left_button_just_pressed_ = false;
             zgui::core::focused_text_input = nullptr;
         }
         break;
@@ -733,7 +736,7 @@ zgui::Point zgui::sdl2_opengl::SDL2Input::mouse_position() const {
 }
 
 bool zgui::sdl2_opengl::SDL2Input::mouse_button_pressed() const {
-    return left_button_pressed_;
+    return left_button_just_pressed_;
 }
 
 bool zgui::sdl2_opengl::SDL2Input::mouse_button_down(MouseButton button) const {
